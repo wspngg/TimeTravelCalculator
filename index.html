@@ -3,681 +3,738 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Carte France — Itinéraires</title>
+  <title>RouteMap — Calcul d'itinéraires France</title>
 
-  <!-- Leaflet -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-
-  <!-- Leaflet Routing Machine -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet-routing-machine/3.2.12/leaflet-routing-machine.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet-routing-machine/3.2.12/leaflet-routing-machine.min.js"></script>
 
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap');
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
 
+  <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg: #0b0f1a;
-      --panel: #111827;
-      --panel-border: rgba(255,255,255,0.07);
-      --accent: #e63946;
-      --accent2: #ff6b6b;
-      --text: #f0f2f5;
-      --muted: #8899aa;
-      --green: #2ec27e;
-      --radius: 14px;
-      --shadow: 0 8px 32px rgba(0,0,0,0.5);
+      --ink:            #0e1117;
+      --ink-soft:       #1c2230;
+      --surface:        #f7f5f2;
+      --surface2:       #ede9e3;
+      --border:         rgba(14,17,23,0.09);
+      --border-strong:  rgba(14,17,23,0.17);
+      --crimson:        #c1121f;
+      --muted:          #7a8394;
+      --text:           #1c2230;
+      --text-soft:      #4f5869;
+      --radius:         10px;
+      --font-display:   'Cormorant Garamond', Georgia, serif;
+      --font-ui:        'Outfit', sans-serif;
     }
 
-    html, body { height: 100%; width: 100%; overflow: hidden; background: var(--bg); font-family: 'DM Sans', sans-serif; color: var(--text); }
+    html, body {
+      height: 100%; width: 100%;
+      overflow: hidden;
+      background: var(--surface);
+      font-family: var(--font-ui);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
 
-    /* ── LAYOUT ── */
+    /* ── LAYOUT ────────────────────────────────────── */
     #app { display: flex; height: 100vh; width: 100vw; }
 
     #sidebar {
-      width: 360px; min-width: 360px;
-      background: var(--panel);
-      border-right: 1px solid var(--panel-border);
-      display: flex; flex-direction: column;
+      width: 340px; min-width: 340px;
+      background: var(--surface);
+      border-right: 1px solid var(--border-strong);
+      display: flex;
+      flex-direction: column;
       z-index: 10;
       overflow: hidden;
     }
 
-    #map { flex: 1; height: 100vh; position: relative; }
+    #map-wrap { flex: 1; position: relative; overflow: hidden; }
+    #map      { width: 100%; height: 100%; }
 
-    /* ── HEADER ── */
+    /* ── HEADER ────────────────────────────────────── */
     #header {
-      padding: 24px 24px 18px;
-      border-bottom: 1px solid var(--panel-border);
-      background: linear-gradient(160deg, #1a1f30 0%, var(--panel) 100%);
+      padding: 26px 26px 18px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
-    #header .logo {
-      font-family: 'Syne', sans-serif;
-      font-weight: 800;
-      font-size: 1.5rem;
-      letter-spacing: -0.5px;
-      display: flex; align-items: center; gap: 10px;
+    .brand { display: flex; align-items: baseline; gap: 8px; }
+    .brand-name {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 1.7rem;
+      letter-spacing: -0.2px;
+      color: var(--ink);
+      line-height: 1;
     }
-    #header .logo span.dot {
-      display: inline-block;
-      width: 10px; height: 10px;
-      background: var(--accent);
-      border-radius: 50%;
-      box-shadow: 0 0 10px var(--accent);
-      animation: pulse 2s ease-in-out infinite;
-    }
-    #header .subtitle {
-      font-size: 0.78rem;
+    .brand-name em { font-style: normal; color: var(--crimson); }
+    .brand-badge {
+      font-size: 0.6rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
       color: var(--muted);
-      margin-top: 4px;
-      font-style: italic;
-      letter-spacing: 0.3px;
+      border: 1px solid var(--border-strong);
+      padding: 2px 7px;
+      border-radius: 40px;
+      align-self: center;
     }
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 6px var(--accent); }
-      50% { box-shadow: 0 0 18px var(--accent2); }
+    .brand-sub {
+      margin-top: 6px;
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-weight: 300;
     }
 
-    /* ── SEARCH ── */
-    #search-area {
-      padding: 20px 20px 10px;
-      border-bottom: 1px solid var(--panel-border);
-    }
-    #search-area label {
-      font-size: 0.72rem;
-      font-weight: 500;
-      color: var(--muted);
+    /* ── SECTION LABEL ─────────────────────────────── */
+    .section-label {
+      font-size: 0.62rem;
+      font-weight: 600;
+      letter-spacing: 1.8px;
       text-transform: uppercase;
-      letter-spacing: 1px;
-      display: block;
-      margin-bottom: 8px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
     }
-    .search-row {
-      display: flex; gap: 8px;
+    .section-label .count {
+      font-weight: 400;
+      letter-spacing: 0;
+      text-transform: none;
+      font-size: 0.72rem;
+      color: var(--muted);
     }
-    .search-row input {
+
+    /* ── SEARCH ────────────────────────────────────── */
+    #search-area {
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .search-wrap { position: relative; margin-top: 10px; }
+    .search-row  { display: flex; gap: 7px; }
+
+    #address-input {
       flex: 1;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid var(--panel-border);
-      border-radius: 10px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
       color: var(--text);
-      font-family: 'DM Sans', sans-serif;
-      font-size: 0.88rem;
-      padding: 10px 14px;
+      font-family: var(--font-ui);
+      font-size: 0.84rem;
+      font-weight: 400;
+      padding: 9px 13px;
       outline: none;
-      transition: border-color 0.2s, background 0.2s;
+      transition: border-color 0.18s, box-shadow 0.18s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
-    .search-row input::placeholder { color: var(--muted); }
-    .search-row input:focus {
-      border-color: var(--accent);
-      background: rgba(230,57,70,0.06);
+    #address-input::placeholder { color: #b5bcc8; }
+    #address-input:focus {
+      border-color: var(--crimson);
+      box-shadow: 0 0 0 3px rgba(193,18,31,0.09);
     }
-    .btn-add {
-      background: var(--accent);
+
+    #btn-add {
+      background: var(--ink);
       color: #fff;
       border: none;
-      border-radius: 10px;
-      padding: 10px 16px;
+      border-radius: var(--radius);
+      padding: 9px 15px;
       cursor: pointer;
-      font-family: 'Syne', sans-serif;
-      font-weight: 700;
-      font-size: 0.85rem;
-      letter-spacing: 0.5px;
-      transition: background 0.2s, transform 0.15s;
+      font-family: var(--font-ui);
+      font-weight: 500;
+      font-size: 0.81rem;
+      letter-spacing: 0.2px;
+      transition: background 0.16s, transform 0.1s;
       white-space: nowrap;
     }
-    .btn-add:hover { background: var(--accent2); transform: translateY(-1px); }
-    .btn-add:active { transform: translateY(0); }
+    #btn-add:hover  { background: var(--crimson); }
+    #btn-add:active { transform: scale(0.97); }
 
     /* Suggestions */
-    #suggestions {
-      position: relative;
-    }
     #suggestions-list {
-      background: #1c2333;
-      border: 1px solid var(--panel-border);
-      border-radius: 10px;
-      margin-top: 6px;
+      position: absolute;
+      top: calc(100% + 5px);
+      left: 0; right: 0;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.11);
       overflow: hidden;
       display: none;
+      z-index: 200;
     }
     #suggestions-list.open { display: block; }
-    .suggestion-item {
-      padding: 10px 14px;
-      font-size: 0.84rem;
-      cursor: pointer;
-      border-bottom: 1px solid rgba(255,255,255,0.04);
-      transition: background 0.15s;
-    }
-    .suggestion-item:last-child { border-bottom: none; }
-    .suggestion-item:hover { background: rgba(230,57,70,0.12); }
-    .suggestion-item .sug-name { font-weight: 500; }
-    .suggestion-item .sug-region { color: var(--muted); font-size: 0.75rem; }
 
-    /* ── POINTS LIST ── */
-    #points-section {
-      padding: 16px 20px 10px;
-      border-bottom: 1px solid var(--panel-border);
-      flex-shrink: 0;
-    }
-    #points-section label {
-      font-size: 0.72rem;
-      font-weight: 500;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      display: block;
-      margin-bottom: 10px;
-    }
-    #points-list { display: flex; flex-direction: column; gap: 6px; }
-    .point-item {
-      display: flex; align-items: center; gap: 10px;
-      background: rgba(255,255,255,0.04);
-      border: 1px solid var(--panel-border);
-      border-radius: 10px;
-      padding: 9px 12px;
+    .sug-item {
+      padding: 9px 13px;
       cursor: pointer;
-      transition: border-color 0.2s, background 0.2s, transform 0.15s;
-      position: relative;
-      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.1s;
     }
-    .point-item::before {
-      content: '';
-      position: absolute; left: 0; top: 0; bottom: 0;
-      width: 3px;
-      background: var(--accent);
-      border-radius: 3px 0 0 3px;
-      opacity: 0;
-      transition: opacity 0.2s;
-    }
-    .point-item:hover { border-color: rgba(230,57,70,0.4); background: rgba(230,57,70,0.07); transform: translateX(2px); }
-    .point-item:hover::before { opacity: 1; }
-    .point-item.selected {
-      border-color: var(--accent);
-      background: rgba(230,57,70,0.12);
-    }
-    .point-item.selected::before { opacity: 1; }
-    .point-dot {
-      width: 10px; height: 10px;
-      background: var(--accent);
-      border-radius: 50%;
+    .sug-item:last-child { border-bottom: none; }
+    .sug-item:hover      { background: var(--surface2); }
+    .sug-main      { font-size: 0.82rem; font-weight: 500; color: var(--text); }
+    .sug-secondary { font-size: 0.7rem; color: var(--muted); margin-top: 1px; }
+
+    /* ── POINTS ────────────────────────────────────── */
+    #points-section {
+      padding: 16px 22px 12px;
+      border-bottom: 1px solid var(--border);
       flex-shrink: 0;
-      box-shadow: 0 0 6px var(--accent);
+      max-height: 260px;
+      overflow-y: auto;
     }
-    .point-name { font-size: 0.84rem; flex: 1; font-weight: 400; }
-    .point-coords { font-size: 0.7rem; color: var(--muted); }
-    .point-remove {
-      background: none; border: none;
-      color: var(--muted); cursor: pointer;
-      font-size: 1rem; padding: 2px 4px;
-      border-radius: 6px;
-      line-height: 1;
-      transition: color 0.15s, background 0.15s;
-    }
-    .point-remove:hover { color: var(--accent); background: rgba(230,57,70,0.15); }
+    #points-section::-webkit-scrollbar       { width: 3px; }
+    #points-section::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+    #points-list { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
 
     .empty-state {
-      text-align: center;
+      font-size: 0.77rem;
       color: var(--muted);
-      font-size: 0.82rem;
+      font-weight: 300;
       font-style: italic;
-      padding: 14px 0 6px;
+      padding: 6px 0;
     }
 
-    /* ── ROUTE PANEL ── */
+    .point-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .point-item:hover    { border-color: var(--border-strong); }
+    .point-item.selected { border-color: var(--crimson); background: rgba(193,18,31,0.03); }
+
+    .point-num {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--ink);
+      color: #fff;
+      font-size: 0.62rem;
+      font-weight: 600;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .point-item.selected .point-num { background: var(--crimson); }
+
+    .point-body  { flex: 1; overflow: hidden; min-width: 0; }
+    .point-name  {
+      font-size: 0.81rem; font-weight: 500;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .point-coords {
+      font-size: 0.66rem; color: var(--muted);
+      margin-top: 1px; font-weight: 300;
+    }
+
+    .point-del {
+      background: none; border: none;
+      color: var(--muted); cursor: pointer;
+      font-size: 0.8rem; padding: 3px 5px;
+      border-radius: 5px; line-height: 1;
+      transition: color 0.12s, background 0.12s;
+      flex-shrink: 0;
+    }
+    .point-del:hover { color: var(--crimson); background: rgba(193,18,31,0.08); }
+
+    /* ── ITINÉRAIRE ────────────────────────────────── */
     #route-section {
-      padding: 16px 20px;
+      padding: 16px 22px 18px;
       flex: 1;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 11px;
     }
-    #route-section label {
-      font-size: 0.72rem;
-      font-weight: 500;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      display: block;
-    }
+    #route-section::-webkit-scrollbar       { width: 3px; }
+    #route-section::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 
-    .route-hint {
-      background: rgba(255,255,255,0.03);
-      border: 1px dashed rgba(255,255,255,0.1);
-      border-radius: 10px;
-      padding: 14px;
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-align: center;
-      line-height: 1.6;
-    }
-    .route-hint .icon { font-size: 1.4rem; display: block; margin-bottom: 6px; }
-
-    #route-result {
-      display: none;
-      flex-direction: column;
-      gap: 10px;
-    }
-    #route-result.visible { display: flex; }
-
-    .route-card {
-      background: linear-gradient(135deg, rgba(230,57,70,0.12) 0%, rgba(230,57,70,0.04) 100%);
-      border: 1px solid rgba(230,57,70,0.3);
-      border-radius: var(--radius);
-      padding: 16px;
-    }
-    .route-card .stat-row {
-      display: flex; gap: 16px;
-    }
-    .route-card .stat {
-      flex: 1;
-      display: flex; flex-direction: column; align-items: center;
-    }
-    .route-card .stat-value {
-      font-family: 'Syne', sans-serif;
-      font-weight: 800;
-      font-size: 1.7rem;
-      color: var(--accent2);
-      line-height: 1;
-    }
-    .route-card .stat-unit {
-      font-size: 0.7rem;
-      color: var(--muted);
-      margin-top: 3px;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-    }
-    .route-divider {
-      width: 1px;
-      background: rgba(255,255,255,0.08);
-      align-self: stretch;
-    }
-
-    .route-points {
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
-    .route-points .rp { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; }
-    .route-points .rp-dot { font-size: 0.55rem; margin-top: 4px; color: var(--accent); }
-    .route-points .rp-label { color: var(--text); font-weight: 500; }
-
-    .btn-clear-route {
-      background: rgba(255,255,255,0.05);
-      color: var(--muted);
-      border: 1px solid var(--panel-border);
-      border-radius: 10px;
-      padding: 9px 14px;
-      cursor: pointer;
-      font-family: 'DM Sans', sans-serif;
-      font-size: 0.8rem;
-      transition: all 0.2s;
-      text-align: center;
-    }
-    .btn-clear-route:hover { border-color: var(--accent); color: var(--accent); background: rgba(230,57,70,0.07); }
-
-    /* ── MODE SELECTOR ── */
-    #mode-selector {
-      display: flex; gap: 6px;
-    }
+    #mode-selector { display: flex; gap: 5px; margin-top: 9px; }
     .mode-btn {
       flex: 1;
-      background: rgba(255,255,255,0.04);
-      border: 1px solid var(--panel-border);
+      background: #fff;
+      border: 1px solid var(--border-strong);
       color: var(--muted);
       border-radius: 8px;
       padding: 7px 4px;
       cursor: pointer;
-      font-size: 0.75rem;
-      font-family: 'Syne', sans-serif;
-      font-weight: 600;
-      transition: all 0.2s;
-      text-align: center;
-    }
-    .mode-btn.active {
-      background: rgba(230,57,70,0.15);
-      border-color: var(--accent);
-      color: var(--text);
-    }
-    .mode-btn:hover:not(.active) { border-color: rgba(255,255,255,0.2); color: var(--text); }
-
-    /* ── FOOTER ── */
-    #footer {
-      padding: 10px 20px 14px;
-      border-top: 1px solid var(--panel-border);
-      font-size: 0.7rem;
-      color: rgba(255,255,255,0.2);
-      text-align: center;
+      font-family: var(--font-ui);
+      font-size: 0.71rem;
+      font-weight: 500;
       letter-spacing: 0.3px;
+      transition: all 0.15s;
+      text-align: center;
+    }
+    .mode-btn.active      { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .mode-btn:hover:not(.active) { border-color: var(--ink); color: var(--text); }
+
+    .route-hint {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      font-size: 0.77rem;
+      color: var(--muted);
+      line-height: 1.7;
+      font-weight: 300;
+    }
+    .route-hint strong { color: var(--text); font-weight: 500; }
+
+    #route-result { display: none; flex-direction: column; gap: 9px; }
+    #route-result.visible { display: flex; }
+
+    .route-stats {
+      display: grid;
+      grid-template-columns: 1fr 1px 1fr;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .stat-cell {
+      padding: 15px 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    .stat-divider { background: var(--border); }
+    .stat-value {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 1.85rem;
+      color: var(--ink);
+      line-height: 1;
+      letter-spacing: -0.5px;
+    }
+    .stat-unit {
+      font-size: 0.6rem;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
     }
 
-    /* ── MAP CUSTOM ── */
-    .leaflet-container { background: #1a1f2e !important; }
+    .route-legs {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 13px;
+      display: flex; flex-direction: column; gap: 0;
+    }
+    .leg-row {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 5px 0;
+    }
+    .leg-dot {
+      width: 18px; height: 18px; border-radius: 50%;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.59rem; font-weight: 600; color: #fff;
+      margin-top: 1px;
+    }
+    .leg-dot.origin { background: var(--ink); }
+    .leg-dot.dest   { background: var(--crimson); }
+    .leg-label { font-size: 0.59rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+    .leg-name  { font-size: 0.81rem; font-weight: 500; color: var(--text); margin-top: 1px; }
+    .leg-sep {
+      padding: 1px 0 1px 8px;
+      display: flex; align-items: center;
+    }
+    .leg-sep-line { width: 1px; height: 12px; background: var(--border-strong); }
 
-    .custom-red-pin {
-      width: 30px; height: 30px;
+    #btn-clear {
+      background: none;
+      border: 1px solid var(--border-strong);
+      color: var(--text-soft);
+      border-radius: 8px;
+      padding: 8px 13px;
+      cursor: pointer;
+      font-family: var(--font-ui);
+      font-size: 0.76rem;
+      font-weight: 400;
+      transition: all 0.14s;
+    }
+    #btn-clear:hover { border-color: var(--crimson); color: var(--crimson); background: rgba(193,18,31,0.04); }
+
+    /* ── FOOTER ────────────────────────────────────── */
+    #footer {
+      padding: 10px 22px;
+      border-top: 1px solid var(--border);
+      font-size: 0.64rem;
+      color: #bcc3cc;
+      font-weight: 300;
+      flex-shrink: 0;
     }
 
-    /* Toast */
-    #toast {
-      position: fixed;
-      bottom: 30px; left: 50%; transform: translateX(-50%) translateY(80px);
-      background: #1c2333;
-      border: 1px solid var(--panel-border);
-      border-radius: 40px;
-      padding: 10px 20px;
-      font-size: 0.82rem;
-      color: var(--text);
-      z-index: 9999;
-      transition: transform 0.35s cubic-bezier(.22,1,.36,1), opacity 0.3s;
-      opacity: 0;
-      white-space: nowrap;
-      display: flex; align-items: center; gap: 8px;
-    }
-    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
-    #toast.success .toast-icon { color: var(--green); }
-    #toast.error .toast-icon { color: var(--accent); }
-    #toast.info .toast-icon { color: #60a5fa; }
+    /* ── MAP ───────────────────────────────────────── */
+    .leaflet-container { background: #e8e3dc !important; }
+    .leaflet-routing-container { display: none !important; }
+    .leaflet-control-attribution { font-size: 10px !important; }
 
-    /* Loading spinner on map */
+    /* ── LOADING ───────────────────────────────────── */
     #map-loading {
-      position: absolute; top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
+      position: absolute; inset: 0;
+      display: none; align-items: center; justify-content: center;
+      background: rgba(247,245,242,0.55);
+      backdrop-filter: blur(3px);
       z-index: 500;
-      display: none;
-      flex-direction: column;
-      align-items: center; gap: 10px;
     }
     #map-loading.visible { display: flex; }
+    .loading-box {
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 13px 20px;
+      font-size: 0.8rem;
+      color: var(--text-soft);
+      display: flex; align-items: center; gap: 10px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.1);
+    }
     .spinner {
-      width: 36px; height: 36px;
-      border: 3px solid rgba(230,57,70,0.2);
-      border-top-color: var(--accent);
+      width: 14px; height: 14px;
+      border: 2px solid var(--border-strong);
+      border-top-color: var(--crimson);
       border-radius: 50%;
-      animation: spin 0.8s linear infinite;
+      animation: spin 0.75s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Scrollbar */
-    #route-section::-webkit-scrollbar { width: 4px; }
-    #route-section::-webkit-scrollbar-track { background: transparent; }
-    #route-section::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
-
-    /* Responsive */
-    @media (max-width: 640px) {
-      #sidebar { width: 100%; min-width: unset; height: 50vh; }
-      #app { flex-direction: column; }
-      #map { height: 50vh; }
+    /* ── NOTIFICATION ──────────────────────────────── */
+    #notif {
+      position: fixed;
+      bottom: 26px; left: 50%;
+      transform: translateX(-50%) translateY(18px);
+      background: var(--ink);
+      color: #f0f2f5;
+      font-family: var(--font-ui);
+      font-size: 0.77rem;
+      font-weight: 400;
+      padding: 9px 18px;
+      border-radius: 40px;
+      white-space: nowrap;
+      z-index: 9999;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.28s cubic-bezier(.22,1,.36,1);
+      letter-spacing: 0.1px;
     }
+    #notif.show  { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #notif.error { background: var(--crimson); }
+    #notif.ok    { background: #155e2e; }
 
-    /* Leaflet routing popup hide */
-    .leaflet-routing-container { display: none !important; }
+    /* ── RESPONSIVE ────────────────────────────────── */
+    @media (max-width: 640px) {
+      #app { flex-direction: column; }
+      #sidebar { width: 100%; min-width: unset; height: 50vh; overflow-y: auto; }
+      #map-wrap { height: 50vh; }
+    }
   </style>
 </head>
 <body>
-
 <div id="app">
 
   <!-- SIDEBAR -->
-  <div id="sidebar">
+  <aside id="sidebar">
+
     <div id="header">
-      <div class="logo">
-        <span class="dot"></span>
-        CarteRoute<span style="color:var(--accent)">·FR</span>
+      <div class="brand">
+        <div class="brand-name">Route<em>Map</em></div>
+        <div class="brand-badge">France</div>
       </div>
-      <div class="subtitle">Placez des points · Calculez vos trajets</div>
+      <div class="brand-sub">Recherche d'adresses &middot; Calcul d'itinéraires</div>
     </div>
 
-    <!-- Search -->
+    <!-- Recherche -->
     <div id="search-area">
-      <label>Ajouter une adresse</label>
-      <div id="suggestions">
+      <div class="section-label">Adresse</div>
+      <div class="search-wrap">
         <div class="search-row">
-          <input type="text" id="address-input" placeholder="Ex : Tour Eiffel, Paris…" autocomplete="off" />
-          <button class="btn-add" onclick="searchAndAdd()">+ Ajouter</button>
+          <input type="text" id="address-input"
+                 placeholder="Ville, rue, lieu-dit…"
+                 autocomplete="off" />
+          <button id="btn-add" onclick="searchAndAdd()">Ajouter</button>
         </div>
         <div id="suggestions-list"></div>
       </div>
     </div>
 
-    <!-- Points -->
+    <!-- Points placés -->
     <div id="points-section">
-      <label>Points placés <span id="point-count" style="opacity:.5">(0)</span></label>
+      <div class="section-label">
+        Points placés
+        <span class="count" id="point-count">0 point</span>
+      </div>
       <div id="points-list">
-        <div class="empty-state" id="empty-msg">Aucun point — recherchez une adresse ci-dessus</div>
+        <div class="empty-state" id="empty-msg">Aucun point — recherchez une adresse ci-dessus.</div>
       </div>
     </div>
 
-    <!-- Route -->
+    <!-- Itinéraire -->
     <div id="route-section">
-      <label>Itinéraire</label>
+      <div class="section-label">Itinéraire</div>
 
       <div id="mode-selector">
-        <button class="mode-btn active" data-mode="driving-car" onclick="setMode(this)">🚗 Voiture</button>
-        <button class="mode-btn" data-mode="cycling-regular" onclick="setMode(this)">🚲 Vélo</button>
-        <button class="mode-btn" data-mode="foot-walking" onclick="setMode(this)">🚶 Pied</button>
+        <button class="mode-btn active" data-mode="driving" onclick="setMode(this)">Voiture</button>
+        <button class="mode-btn"        data-mode="bike"    onclick="setMode(this)">Vélo</button>
+        <button class="mode-btn"        data-mode="foot"    onclick="setMode(this)">Piéton</button>
       </div>
 
       <div class="route-hint" id="route-hint">
-        <span class="icon">🗺️</span>
-        Ajoutez au moins <strong style="color:var(--text)">2 points</strong>, puis cliquez sur<br>
-        un point <em>de départ</em> puis un <em>d'arrivée</em><br>
+        Placez au moins <strong>deux points</strong> sur la carte, puis cliquez sur
+        un point de <strong>départ</strong> suivi d'un point d'<strong>arrivée</strong>
         pour calculer le trajet.
       </div>
 
       <div id="route-result">
-        <div class="route-card">
-          <div class="stat-row">
-            <div class="stat">
-              <span class="stat-value" id="r-duration">—</span>
-              <span class="stat-unit">durée estimée</span>
-            </div>
-            <div class="route-divider"></div>
-            <div class="stat">
-              <span class="stat-value" id="r-distance">—</span>
-              <span class="stat-unit">distance</span>
-            </div>
+        <div class="route-stats">
+          <div class="stat-cell">
+            <div class="stat-value" id="r-duration">—</div>
+            <div class="stat-unit">Durée</div>
+          </div>
+          <div class="stat-divider"></div>
+          <div class="stat-cell">
+            <div class="stat-value" id="r-distance">—</div>
+            <div class="stat-unit">Distance</div>
           </div>
         </div>
-        <div class="route-points" id="r-points"></div>
-        <button class="btn-clear-route" onclick="clearRoute()">✕ Effacer l'itinéraire</button>
+        <div class="route-legs" id="r-legs"></div>
+        <button id="btn-clear" onclick="clearRoute()">Effacer l'itinéraire</button>
       </div>
     </div>
 
-    <div id="footer">Données : OpenStreetMap · OSRM · Nominatim</div>
-  </div>
+    <div id="footer">Données : OpenStreetMap · CartoDB · OSRM · Nominatim</div>
+  </aside>
 
   <!-- MAP -->
-  <div style="position:relative; flex:1; height:100vh;">
+  <div id="map-wrap">
     <div id="map"></div>
     <div id="map-loading">
-      <div class="spinner"></div>
-      <span style="font-size:.8rem;color:var(--muted)">Calcul du trajet…</span>
+      <div class="loading-box">
+        <div class="spinner"></div>
+        Calcul de l'itinéraire en cours…
+      </div>
     </div>
   </div>
+
 </div>
 
-<!-- Toast -->
-<div id="toast"><span class="toast-icon">✓</span><span id="toast-msg"></span></div>
+<div id="notif"></div>
 
 <script>
-// ── MAP INIT ──────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// CARTE
+// ─────────────────────────────────────────────────────────────────────────────
 const map = L.map('map', {
   center: [46.6, 2.3],
   zoom: 6,
   zoomControl: false,
-  attributionControl: false
+  attributionControl: true
 });
 
 L.control.zoom({ position: 'bottomright' }).addTo(map);
-L.control.attribution({ position: 'bottomleft', prefix: '' }).addTo(map);
 
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-  attribution: '© OpenStreetMap · © CARTO',
+// Tuile Voyager : fond clair, noms de villes en français, très lisible
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
   subdomains: 'abcd',
   maxZoom: 19
 }).addTo(map);
 
-// ── STATE ─────────────────────────────────────────────────────────────────────
-const points = [];       // { name, lat, lng, marker }
-let selectedPoint = null; // index awaiting second click for route
-let routeControl = null;
-let currentMode = 'driving-car';
-let suggestTimer = null;
+// ─────────────────────────────────────────────────────────────────────────────
+// ÉTAT
+// ─────────────────────────────────────────────────────────────────────────────
+const pts         = [];     // { name, lat, lng, marker }
+let selectedIdx   = null;
+let routeControl  = null;
+let currentMode   = 'driving';
+let debounce      = null;
 
-// ── CUSTOM ICON ───────────────────────────────────────────────────────────────
-function makeIcon(selected = false) {
-  const color = selected ? '#ff6b6b' : '#e63946';
-  const glow  = selected ? '0 0 12px #ff6b6b' : '0 0 6px #e63946';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 42" width="30" height="42">
-    <filter id="s"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".4"/></filter>
-    <g filter="url(#s)">
-      <path d="M15 1C8.37 1 3 6.37 3 13c0 9 12 27 12 27S27 22 27 13C27 6.37 21.63 1 15 1z" fill="${color}" stroke="${selected?'#fff':'rgba(255,255,255,.3)'}" stroke-width="${selected?2:1}"/>
-      <circle cx="15" cy="13" r="5" fill="white" opacity="0.9"/>
-    </g>
+// ─────────────────────────────────────────────────────────────────────────────
+// ICÔNE MARQUEUR
+// ─────────────────────────────────────────────────────────────────────────────
+function makeIcon(n, active) {
+  const fill = active ? '#c1121f' : '#0e1117';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 46" width="32" height="46">
+    <defs>
+      <filter id="f" x="-40%" y="-10%" width="180%" height="150%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".22"/>
+      </filter>
+    </defs>
+    <path d="M16 2C9.37 2 4 7.37 4 14c0 9.5 12 30 12 30S28 23.5 28 14C28 7.37 22.63 2 16 2z"
+          fill="${fill}" filter="url(#f)"/>
+    <circle cx="16" cy="14" r="6.5" fill="rgba(255,255,255,0.18)"/>
+    <text x="16" y="18.5" text-anchor="middle"
+          font-family="Outfit,sans-serif" font-weight="600"
+          font-size="8.5" fill="#fff">${n}</text>
   </svg>`;
   return L.divIcon({
     className: '',
     html: svg,
-    iconSize: [30, 42],
-    iconAnchor: [15, 42],
-    popupAnchor: [0, -42]
+    iconSize:   [32, 46],
+    iconAnchor: [16, 46],
+    popupAnchor:[0, -48]
   });
 }
 
-// ── SEARCH & AUTOCOMPLETE ─────────────────────────────────────────────────────
-const input    = document.getElementById('address-input');
-const sugList  = document.getElementById('suggestions-list');
+// ─────────────────────────────────────────────────────────────────────────────
+// AUTOCOMPLETE
+// ─────────────────────────────────────────────────────────────────────────────
+const input   = document.getElementById('address-input');
+const sugList = document.getElementById('suggestions-list');
 
 input.addEventListener('input', () => {
-  clearTimeout(sugTimer);
+  clearTimeout(debounce);
   const q = input.value.trim();
-  if (q.length < 3) { closeSuggestions(); return; }
-  suggestTimer = setTimeout(() => fetchSuggestions(q), 350);
+  if (q.length < 3) { closeSug(); return; }
+  debounce = setTimeout(() => loadSuggestions(q), 300);
 });
 
 input.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { closeSuggestions(); searchAndAdd(); }
-  if (e.key === 'Escape') closeSuggestions();
+  if (e.key === 'Enter')  { closeSug(); searchAndAdd(); }
+  if (e.key === 'Escape') closeSug();
 });
 
 document.addEventListener('click', e => {
-  if (!e.target.closest('#suggestions')) closeSuggestions();
+  if (!e.target.closest('#search-area')) closeSug();
 });
 
-async function fetchSuggestions(q) {
-  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=fr&format=json&addressdetails=1&limit=5`;
+async function loadSuggestions(q) {
   try {
-    const r = await fetch(url, { headers: { 'Accept-Language': 'fr' } });
-    const data = await r.json();
-    showSuggestions(data);
+    const res  = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=fr&format=json&addressdetails=1&limit=6`,
+      { headers: { 'Accept-Language': 'fr' } }
+    );
+    const data = await res.json();
+    renderSug(data);
   } catch {}
 }
 
-function showSuggestions(items) {
+function renderSug(items) {
   sugList.innerHTML = '';
-  if (!items.length) { closeSuggestions(); return; }
+  if (!items.length) { closeSug(); return; }
   items.forEach(item => {
-    const city  = item.address?.city || item.address?.town || item.address?.village || '';
-    const dept  = item.address?.county || item.address?.state || '';
-    const label = item.display_name.split(',')[0];
-    const div   = document.createElement('div');
-    div.className = 'suggestion-item';
-    div.innerHTML = `<div class="sug-name">${label}</div><div class="sug-region">${[city, dept].filter(Boolean).join(' · ')}</div>`;
-    div.addEventListener('click', () => {
-      input.value = item.display_name.split(',').slice(0,2).join(',').trim();
-      closeSuggestions();
-      addPoint(item.display_name.split(',')[0], parseFloat(item.lat), parseFloat(item.lon));
+    const a    = item.address || {};
+    const main = a.road || a.pedestrian || a.suburb || a.neighbourhood
+              || a.village || a.town || a.city
+              || item.display_name.split(',')[0];
+    const city = a.city || a.town || a.village || a.municipality || '';
+    const dept = a.county || a.state || '';
+    const sub  = [city, dept].filter(Boolean).join(', ');
+
+    const el = document.createElement('div');
+    el.className = 'sug-item';
+    el.innerHTML = `<div class="sug-main">${main}</div>${sub ? `<div class="sug-secondary">${sub}</div>` : ''}`;
+    el.addEventListener('mousedown', e => {
+      e.preventDefault();
+      closeSug();
+      addPoint(formatLabel(item), parseFloat(item.lat), parseFloat(item.lon));
       input.value = '';
     });
-    sugList.appendChild(div);
+    sugList.appendChild(el);
   });
   sugList.classList.add('open');
 }
 
-function closeSuggestions() {
+function closeSug() {
   sugList.classList.remove('open');
   sugList.innerHTML = '';
+}
+
+function formatLabel(item) {
+  const a = item.address || {};
+  const p = [
+    a.road || a.pedestrian || a.amenity,
+    a.city || a.town || a.village || a.municipality
+  ].filter(Boolean);
+  return p.length ? p.join(', ') : item.display_name.split(',').slice(0, 2).join(', ').trim();
 }
 
 async function searchAndAdd() {
   const q = input.value.trim();
   if (!q) return;
-  showToast('info', '🔍 Recherche en cours…');
-  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=fr&format=json&limit=1`;
+  notify('Recherche en cours…');
   try {
-    const r    = await fetch(url, { headers: { 'Accept-Language': 'fr' } });
-    const data = await r.json();
-    if (!data.length) { showToast('error', '❌ Adresse introuvable en France'); return; }
-    const item = data[0];
-    addPoint(item.display_name.split(',')[0], parseFloat(item.lat), parseFloat(item.lon));
+    const res  = await fetch(
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=fr&format=json&addressdetails=1&limit=1`,
+      { headers: { 'Accept-Language': 'fr' } }
+    );
+    const data = await res.json();
+    if (!data.length) { notify('Adresse introuvable en France', 'error'); return; }
+    addPoint(formatLabel(data[0]), parseFloat(data[0].lat), parseFloat(data[0].lon));
     input.value = '';
-    closeSuggestions();
+    closeSug();
   } catch {
-    showToast('error', '❌ Erreur réseau');
+    notify('Erreur réseau — vérifiez votre connexion', 'error');
   }
 }
 
-// ── ADD POINT ─────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// AJOUT DE POINT
+// ─────────────────────────────────────────────────────────────────────────────
 function addPoint(name, lat, lng) {
-  const idx    = points.length;
-  const marker = L.marker([lat, lng], { icon: makeIcon(false) }).addTo(map);
-
-  marker.on('click', () => onMarkerClick(idx));
-
-  points.push({ name, lat, lng, marker });
-  updateUI();
-  map.flyTo([lat, lng], Math.max(map.getZoom(), 10), { duration: 1 });
-  showToast('success', `✓ ${name} ajouté`);
+  const idx    = pts.length;
+  const marker = L.marker([lat, lng], { icon: makeIcon(idx + 1, false) }).addTo(map);
+  marker.on('click', () => onPinClick(idx));
+  pts.push({ name, lat, lng, marker });
+  refreshList();
+  map.flyTo([lat, lng], Math.max(map.getZoom(), 12), { duration: 0.8, easeLinearity: 0.25 });
+  notify(name + ' ajouté', 'ok');
 }
 
-// ── MARKER CLICK → ROUTE ──────────────────────────────────────────────────────
-function onMarkerClick(idx) {
-  if (points.length < 2) {
-    showToast('info', 'Ajoutez au moins 2 points pour calculer un trajet');
+// ─────────────────────────────────────────────────────────────────────────────
+// SÉLECTION DÉPART → ARRIVÉE
+// ─────────────────────────────────────────────────────────────────────────────
+function onPinClick(idx) {
+  if (pts.length < 2) {
+    notify('Ajoutez au moins deux points pour calculer un trajet');
     return;
   }
-  if (selectedPoint === null) {
-    selectedPoint = idx;
-    points[idx].marker.setIcon(makeIcon(true));
-    showToast('info', '📍 Cliquez maintenant sur le point d\'arrivée');
-  } else if (selectedPoint === idx) {
-    points[idx].marker.setIcon(makeIcon(false));
-    selectedPoint = null;
+  if (selectedIdx === null) {
+    selectedIdx = idx;
+    pts[idx].marker.setIcon(makeIcon(idx + 1, true));
+    document.getElementById(`pt-${idx}`)?.classList.add('selected');
+    notify('Sélectionnez le point d\'arrivée');
+  } else if (selectedIdx === idx) {
+    pts[idx].marker.setIcon(makeIcon(idx + 1, false));
+    document.getElementById(`pt-${idx}`)?.classList.remove('selected');
+    selectedIdx = null;
   } else {
-    const from = points[selectedPoint];
-    const to   = points[idx];
-    points[selectedPoint].marker.setIcon(makeIcon(false));
-    selectedPoint = null;
-    calculateRoute(from, to);
+    const from = pts[selectedIdx], to = pts[idx];
+    pts[selectedIdx].marker.setIcon(makeIcon(selectedIdx + 1, false));
+    document.getElementById(`pt-${selectedIdx}`)?.classList.remove('selected');
+    selectedIdx = null;
+    computeRoute(from, to);
   }
 }
 
-// ── ROUTE ─────────────────────────────────────────────────────────────────────
-function calculateRoute(from, to) {
-  clearRoute(false);
+// ─────────────────────────────────────────────────────────────────────────────
+// CALCUL D'ITINÉRAIRE
+// ─────────────────────────────────────────────────────────────────────────────
+function computeRoute(from, to) {
+  if (routeControl) { map.removeControl(routeControl); routeControl = null; }
   document.getElementById('map-loading').classList.add('visible');
 
-  if (routeControl) { map.removeControl(routeControl); routeControl = null; }
+  const profile = { driving: 'driving', bike: 'bike', foot: 'foot' }[currentMode];
 
   routeControl = L.Routing.control({
-    waypoints: [
-      L.latLng(from.lat, from.lng),
-      L.latLng(to.lat,   to.lng)
-    ],
+    waypoints: [L.latLng(from.lat, from.lng), L.latLng(to.lat, to.lng)],
     router: L.Routing.osrmv1({
       serviceUrl: 'https://router.project-osrm.org/route/v1',
-      profile: currentMode === 'driving-car' ? 'driving'
-             : currentMode === 'cycling-regular' ? 'bike'
-             : 'foot'
+      profile
     }),
     lineOptions: {
-      styles: [
-        { color: '#e63946', weight: 5, opacity: 0.9 },
-        { color: '#ff6b6b', weight: 2, opacity: 0.4, dashArray: '6 6' }
-      ],
+      styles: [{ color: '#c1121f', weight: 4, opacity: 0.82 }],
       extendToWaypoints: false,
       missingRouteTolerance: 10
     },
@@ -690,26 +747,42 @@ function calculateRoute(from, to) {
 
   routeControl.on('routesfound', e => {
     document.getElementById('map-loading').classList.remove('visible');
-    const route = e.routes[0].summary;
-    const dist  = (route.totalDistance / 1000).toFixed(1);
-    const mins  = Math.round(route.totalTime / 60);
-    const h     = Math.floor(mins / 60);
-    const m     = mins % 60;
-    const durTxt = h > 0 ? `${h}h${String(m).padStart(2,'0')}` : `${m}min`;
+    const s    = e.routes[0].summary;
+    const km   = (s.totalDistance / 1000).toFixed(1);
+    const tot  = Math.round(s.totalTime / 60);
+    const h    = Math.floor(tot / 60), m = tot % 60;
+    const dur  = h > 0 ? `${h}h${String(m).padStart(2,'0')}` : `${tot}\u202Fmin`;
 
-    document.getElementById('r-duration').textContent = durTxt;
-    document.getElementById('r-distance').textContent = dist + ' km';
-    document.getElementById('r-points').innerHTML = `
-      <div class="rp"><span class="rp-dot">●</span><span><span class="rp-label">Départ</span> : ${from.name}</span></div>
-      <div class="rp"><span class="rp-dot">●</span><span><span class="rp-label">Arrivée</span> : ${to.name}</span></div>`;
+    const fromIdx = pts.indexOf(from) + 1;
+    const toIdx   = pts.indexOf(to)   + 1;
+
+    document.getElementById('r-duration').textContent = dur;
+    document.getElementById('r-distance').textContent = km + '\u202Fkm';
+    document.getElementById('r-legs').innerHTML = `
+      <div class="leg-row">
+        <div class="leg-dot origin">${fromIdx}</div>
+        <div>
+          <div class="leg-label">Départ</div>
+          <div class="leg-name">${from.name}</div>
+        </div>
+      </div>
+      <div class="leg-sep"><div class="leg-sep-line"></div></div>
+      <div class="leg-row">
+        <div class="leg-dot dest">${toIdx}</div>
+        <div>
+          <div class="leg-label">Arrivée</div>
+          <div class="leg-name">${to.name}</div>
+        </div>
+      </div>`;
+
     document.getElementById('route-hint').style.display = 'none';
     document.getElementById('route-result').classList.add('visible');
-    showToast('success', `✓ Trajet calculé — ${durTxt} · ${dist} km`);
+    notify(`Trajet calculé — ${dur} · ${km} km`, 'ok');
   });
 
   routeControl.on('routingerror', () => {
     document.getElementById('map-loading').classList.remove('visible');
-    showToast('error', '❌ Impossible de calculer ce trajet');
+    notify('Impossible de calculer cet itinéraire', 'error');
   });
 }
 
@@ -719,68 +792,74 @@ function clearRoute(resetHint = true) {
   if (resetHint) document.getElementById('route-hint').style.display = '';
 }
 
-// ── MODE ──────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// MODE DE TRANSPORT
+// ─────────────────────────────────────────────────────────────────────────────
 function setMode(btn) {
   document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   currentMode = btn.dataset.mode;
 }
 
-// ── UI UPDATE ─────────────────────────────────────────────────────────────────
-function updateUI() {
+// ─────────────────────────────────────────────────────────────────────────────
+// LISTE DES POINTS
+// ─────────────────────────────────────────────────────────────────────────────
+function refreshList() {
   const list  = document.getElementById('points-list');
-  const empty = document.getElementById('empty-msg');
-  document.getElementById('point-count').textContent = `(${points.length})`;
+  const count = document.getElementById('point-count');
+  count.textContent = pts.length === 0 ? '0 point'
+                    : pts.length === 1 ? '1 point'
+                    : `${pts.length} points`;
 
-  if (!points.length) {
-    list.innerHTML = '';
-    list.appendChild(empty);
+  if (!pts.length) {
+    list.innerHTML = '<div class="empty-state" id="empty-msg">Aucun point — recherchez une adresse ci-dessus.</div>';
     return;
   }
 
   list.innerHTML = '';
-  points.forEach((p, i) => {
-    const div = document.createElement('div');
-    div.className = 'point-item';
-    div.id = `pi-${i}`;
-    div.innerHTML = `
-      <div class="point-dot"></div>
-      <div>
+  pts.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'point-item';
+    el.id        = `pt-${i}`;
+    el.innerHTML = `
+      <div class="point-num">${i + 1}</div>
+      <div class="point-body">
         <div class="point-name">${p.name}</div>
-        <div class="point-coords">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</div>
+        <div class="point-coords">${p.lat.toFixed(5)}&thinsp;,&thinsp;${p.lng.toFixed(5)}</div>
       </div>
-      <button class="point-remove" title="Supprimer" onclick="removePoint(event, ${i})">✕</button>`;
-    div.addEventListener('click', () => {
-      map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 12), { duration: 0.8 });
-    });
-    list.appendChild(div);
+      <button class="point-del" title="Supprimer" onclick="removePoint(event,${i})">&#x2715;</button>`;
+    el.addEventListener('click', () =>
+      map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 13), { duration: 0.7 })
+    );
+    list.appendChild(el);
   });
 }
 
 function removePoint(e, idx) {
   e.stopPropagation();
-  map.removeLayer(points[idx].marker);
-  points.splice(idx, 1);
-  if (selectedPoint === idx || selectedPoint !== null) selectedPoint = null;
-  clearRoute();
-  // Re-bind remaining markers
-  points.forEach((p, i) => {
+  map.removeLayer(pts[idx].marker);
+  pts.splice(idx, 1);
+  selectedIdx = null;
+  pts.forEach((p, i) => {
+    p.marker.setIcon(makeIcon(i + 1, false));
     p.marker.off('click');
-    p.marker.on('click', () => onMarkerClick(i));
+    p.marker.on('click', () => onPinClick(i));
   });
-  updateUI();
+  clearRoute();
+  refreshList();
 }
 
-// ── TOAST ─────────────────────────────────────────────────────────────────────
-let toastTimer;
-function showToast(type, msg) {
-  const t = document.getElementById('toast');
-  const m = document.getElementById('toast-msg');
-  t.className = type;
-  m.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTIFICATION
+// ─────────────────────────────────────────────────────────────────────────────
+let notifTimer;
+function notify(msg, type) {
+  const el = document.getElementById('notif');
+  el.textContent = msg;
+  el.className   = type === 'error' ? 'error' : type === 'ok' ? 'ok' : '';
+  el.classList.add('show');
+  clearTimeout(notifTimer);
+  notifTimer = setTimeout(() => el.classList.remove('show'), 3000);
 }
 </script>
 </body>
